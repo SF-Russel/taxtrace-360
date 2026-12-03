@@ -1,0 +1,14 @@
+{
+  "name": "taxtrace-360",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "dev": "corepack pnpm --filter web dev",
+    "build": "corepack pnpm --filter web build",
+    "lint": "corepack pnpm --filter web lint",
+    "typecheck": "corepack pnpm --filter web typecheck",
+    "test": "corepack pnpm --filter web test",
+    "db:migrate": "corepack pnpm --filter web db:migrate",
+    "db:seed": "corepack pnpm --filter web db:seed"
+  }
+}

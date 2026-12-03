@@ -1,0 +1,15 @@
+node_modules
+**/node_modules
+.next
+**/.next
+.git
+.github
+.env
+.env.*
+__pycache__
+.venv
+.pytest_cache
+.ruff_cache
+*.log
+docs
+OLD
