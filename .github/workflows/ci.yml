@@ -17,7 +17,7 @@ jobs:
       DATABASE_URL: postgresql://taxtrace:test@localhost:5432/taxtrace
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.26.0
       - uses: actions/setup-node@v4
