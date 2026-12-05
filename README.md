@@ -9,20 +9,24 @@ Pilot site: City of San Fernando, Pampanga.
 
 ---
 
-## Status: Phase 0
+## Status: Phase 1 prototype
 
-| Phase 0 item | State |
+| Phase 1 item | State |
 |---|---|
-| Monorepo and workspace | Done |
-| Docker Compose with PostgreSQL + PostGIS | Done |
-| Next.js shell with login and role guards | Done |
-| FastAPI shell with `/health` | Done |
-| First migration and seed | Done |
-| GitHub Actions CI | Done |
-| Product features | Not started, Phase 1 |
+| Domain schema: barangays, zones, businesses, detections, cases, audit trail | Done |
+| Registry CSV importer with header aliases and a row-level report | Done |
+| Leaflet city map on OpenStreetMap tiles, no API key | Done |
+| Manual footprint pinning and polygon drawing | Done |
+| Cross-match to the nearest permit with `ST_DWithin` | Done |
+| Local business tax engine and estimated gap | Done |
+| Case queue, case detail, allowed transitions, audit-only decisions | Done |
+| Revenue dashboard, barangay hotspots, CSV export | Done |
+| Input validation and policy settings in the staff portal | Done |
+| Synthetic pilot fixtures: 35 barangays, zoning, 100 permits, 12 cases | Done |
+| Real registry, real boundaries, Ordinance 2017-033 | Waiting on the city |
 
-What is deliberately absent: registry import, map, detections, case workflow, analytics, and
-imagery. Phase 0 is a running foundation, not a mock interface.
+Phase 2 additions such as automatic building detection, crowdsourcing, and mobile capture are
+not started, by design.
 
 ---
 
@@ -49,6 +53,11 @@ Open http://localhost:3000.
 `AUTH_URL` in `.env` must match the origin you open in the browser. The default
 is `http://localhost:3000`; change it if you use another port or a tunnel.
 
+The seed replaces all demo domain data and keeps the three accounts. It needs the geo service
+running, because every detection is evaluated through `POST /evaluate`. When you seed inside the
+container the service address is already `http://geo:8000`; when you seed from the host, set
+`GEO_SERVICE_URL=http://localhost:8000`.
+
 The seed creates three accounts, all with the password from `SEED_PASSWORD` in `.env`
 (`TaxTraceDev!2026` by default):
 
@@ -59,6 +68,19 @@ The seed creates three accounts, all with the password from `SEED_PASSWORD` in `
 | exec@csfp.gov.ph | Executive, read-only |
 
 Change the password before any shared demo. The accounts are local fixtures, not real city users.
+
+### What the seed loads
+
+Everything below is synthetic and labelled as such in the interface:
+
+- 35 barangay polygons on a grid, using San Fernando barangay names
+- four zoning polygons and one provisional local business tax schedule
+- 100 permit records with declared floor area and gross sales
+- 12 detections: 10 under-declaring structures and 2 unregistered structures
+- 12 cases spread across the review lifecycle
+
+The boundaries are not the city's boundary file. The rates are not Ordinance 2017-033. Replace both
+before any real assessment.
 
 If the migrate or seed command runs before PostgreSQL is ready, wait for the health check and run
 it again. `docker compose ps` shows the state.
@@ -110,12 +132,25 @@ Both return 503 when the database is unreachable, not a false "ok".
 | `corepack pnpm typecheck` | TypeScript, no emit |
 | `corepack pnpm test` | Vitest |
 | `corepack pnpm db:migrate` | Apply SQL migrations in order |
-| `corepack pnpm db:seed` | Upsert the three demo accounts |
+| `corepack pnpm db:seed` | Reset demo domain data and rebuild the synthetic pilot |
 | `docker compose up --build` | Full local stack |
 | `docker compose down -v` | Stop and delete the local database |
+| `pytest services/geo/tests` | Python tax and pipeline tests |
 
 Migrations live in `db/migrations`, are plain SQL, and are applied once each through the
 `_migrations` table. Review them like code. Never edit an applied migration; add another one.
+
+---
+
+## Repository and CI
+
+The public repository is `https://github.com/SF-Russel/taxtrace-360`. `main` is the only long-lived
+branch. CI runs the web checks, the Python checks, and both Docker builds on every push and pull
+request.
+
+Before inviting collaborators, enable branch protection on `main` and require `web-checks`,
+`geo-checks`, and `docker-build`. Add deployment secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`,
+`GHCR_PAT`) only when the server exists.
 
 ---
 
@@ -134,30 +169,46 @@ compose.prod.yaml         production stack with Caddy
 
 ---
 
-## GitHub setup
+## Map, imagery, and keys
 
-The repository is ready for GitHub, but the remote is not created here because that needs your
-account. Do this once:
+The city map works with no API key:
 
-1. Create a private repository named `taxtrace-360` under the team account.
-2. From this directory:
-   ```bash
-   git init
-   git add .
-   git commit -m "chore: phase 0 foundation"
-   git branch -M main
-   git remote add origin git@github.com:<org>/taxtrace-360.git
-   git push -u origin main
-   ```
-3. In repository settings, protect `main`: require a pull request, require the three CI checks
-   (`web-checks`, `geo-checks`, `docker-build`), and block force pushes.
-4. Create environments `staging` and `production`. Add required reviewers to `production`.
-5. Add repository secrets when deployment starts: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`,
-   `GHCR_PAT`. Do not add them before the server exists.
+- OpenStreetMap raster tiles for the basemap
+- barangay and zoning overlays drawn from PostGIS
+- click-to-pin and polygon drawing for BPLO staff
+- Google Maps and Street View **links** built from coordinates
 
-CI runs on every pull request and on pushes to `main`. It does not deploy anything yet. Release
-and deploy workflows belong to the pilot hardening phase, after there is something worth
-deploying.
+Two optional keys upgrade the experience, and the app degrades gracefully without them:
+
+| Variable | What it enables | Without it |
+|---|---|---|
+| `MAPBOX_TOKEN` | Embedded static satellite images on case pages | Links to Google Maps instead |
+| `GOOGLE_MAPS_KEY` | Embedded Street View | Street View opens in a new tab |
+
+Nominatim is used for reverse geocoding, cached in PostGIS, with the barangay polygon as the
+fallback. No key is required, and requests carry an identifying user agent.
+
+---
+
+## What the city still needs to provide
+
+The prototype can be reviewed as-is. To turn it into a real pilot, we need:
+
+1. **Registry export**: one real BPLO CSV with its header row. Field aliases are already handled;
+   the row-level report shows anything that does not map.
+2. **Barangay boundaries**: a shapefile, GeoJSON, or KML with barangay names and codes.
+3. **Zoning map**: the current zoning overlay, if it is available digitally.
+4. **Ordinance 2017-033**: the official local business tax schedule and the incentive rules. The
+   provisional rates in the seed are placeholders.
+5. **A decision on imagery**: a Mapbox token for embedded satellite, a Google Maps key for embedded
+   Street View, or neither if links are enough.
+6. **Deployment target**: a domain and a VPS, or approval to use Render or Railway. Production
+   needs `AUTH_SECRET`, `POSTGRES_PASSWORD`, and TLS.
+7. **Accounts**: names and emails for the real BPLO staff, auditors, and executives, plus GitHub
+   usernames for collaborators.
+
+Do not load real taxpayer data until the boundary file, the schedule, and the account list are
+approved by the city.
 
 ---
 
@@ -186,12 +237,11 @@ An untested backup is not a backup. Restore one before the pilot demo.
 
 ---
 
-## Next: Phase 1
+## Next
 
-1. Finalize the schema from the database diagram.
-2. Build the registry importer with a row-level error report.
-3. Load the 35 barangay polygons, zoning, and the Ordinance 2017-033 schedule.
-4. Seed around 100 realistic records and a few known mismatches.
-5. Prove `ST_DWithin` and point-in-polygon against that data.
+Phase 1 is complete against synthetic fixtures. The next step is not more code: it is replacing
+the fixtures with the city's registry export, boundary file, and Ordinance 2017-033, then running a
+reviewed pilot with real auditors. Phase 2 proposals (automatic building detection, crowdsourced
+reports, mobile capture) stay out of scope until the Phase 1 workflow is accepted.
 
 The full plan is in `../TaxTrace-360_Tech_Stack_and_Development_Plan.md`.

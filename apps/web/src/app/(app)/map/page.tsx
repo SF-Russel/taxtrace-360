@@ -1,7 +1,12 @@
 import { requireSession } from "@/lib/authz";
+import { getMapData } from "@/lib/map-data";
+import { MapWorkspace } from "@/components/map/map-workspace";
+
+export const dynamic = "force-dynamic";
 
 export default async function MapPage() {
-  await requireSession();
+  const session = await requireSession();
+  const data = await getMapData();
 
   return (
     <div className="space-y-6">
@@ -9,23 +14,12 @@ export default async function MapPage() {
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Map</p>
         <h1 className="mt-2 font-serif text-3xl text-ink">City activity map</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-          Registered businesses, analyst detections, and audit cases will appear here once the
-          registry and boundary data are loaded.
+          Registered businesses in green, audit cases in red. Barangay boundaries and the zoning
+          overlay are synthetic pilot fixtures. The basemap is OpenStreetMap and needs no key.
         </p>
       </header>
 
-      <section
-        aria-label="Map placeholder"
-        className="flex min-h-[24rem] items-center justify-center rounded-sm border border-dashed border-line bg-panel px-6 py-12 text-center"
-      >
-        <div className="max-w-md">
-          <p className="font-serif text-xl text-ink">The map is not mounted yet.</p>
-          <p className="mt-3 text-sm leading-6 text-muted">
-            Leaflet, barangay polygons, and the zoning overlay arrive in Phase 3. This build does not
-            show a decorative map in their place.
-          </p>
-        </div>
-      </section>
+      <MapWorkspace data={data} role={session.user.role} />
     </div>
   );
 }
