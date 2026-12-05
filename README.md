@@ -192,20 +192,31 @@ fallback. No key is required, and requests carry an identifying user agent.
 
 ## What the city still needs to provide
 
-The prototype can be reviewed as-is. To turn it into a real pilot, we need:
+The prototype can be reviewed as-is. Where each input comes from, with verified links and office
+contacts, is documented in [docs/data-sourcing.md](docs/data-sourcing.md).
 
-1. **Registry export**: one real BPLO CSV with its header row. Field aliases are already handled;
-   the row-level report shows anything that does not map.
-2. **Barangay boundaries**: a shapefile, GeoJSON, or KML with barangay names and codes.
-3. **Zoning map**: the current zoning overlay, if it is available digitally.
-4. **Ordinance 2017-033**: the official local business tax schedule and the incentive rules. The
-   provisional rates in the seed are placeholders.
-5. **A decision on imagery**: a Mapbox token for embedded satellite, a Google Maps key for embedded
+Already public, no request needed:
+
+- **BPLO registry**: the city publishes a business masterlist PDF at
+  <https://cityofsanfernando.gov.ph/registered-businesses> (name, phone, address, barangay,
+  business line).
+- **Ordinance 2017-033**: the full revenue code, including the business tax schedule, is a public
+  PDF on the city site.
+- **Barangay boundaries**: indicative polygons from HDX COD-AB and the Georisk PSA service cover
+  all 35 barangays.
+
+Still needed from the city:
+
+1. **Tax-bearing registry fields**: TIN, declared gross sales, capital, and the current
+   Presumptive Income Level schedule, from BLPD or the City Treasurer's Office.
+2. **Official boundaries and zoning**: certified barangay shapefile and the zoning overlay from
+   CPDCO.
+3. **A decision on imagery**: a Mapbox token for embedded satellite, a Google Maps key for embedded
    Street View, or neither if links are enough.
-6. **Deployment target**: a domain and a VPS, or approval to use Render or Railway. Production
+4. **Deployment target**: a domain and a VPS, or approval to use Render or Railway. Production
    needs `AUTH_SECRET`, `POSTGRES_PASSWORD`, and TLS.
-7. **Accounts**: names and emails for the real BPLO staff, auditors, and executives, plus GitHub
-   usernames for collaborators.
+5. **Accounts**: names and emails for the real BPLO staff, auditors, and executives, plus GitHub
+   usernames for collaborators. Demo accounts are already seeded and enough for review.
 
 Do not load real taxpayer data until the boundary file, the schedule, and the account list are
 approved by the city.
