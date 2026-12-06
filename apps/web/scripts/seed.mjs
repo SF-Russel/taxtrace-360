@@ -1,4 +1,6 @@
 import postgres from "postgres";
+import { existsSync, readFileSync } from "node:fs";
+import { parse } from "csv-parse/sync";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -10,13 +12,24 @@ const geoUrl = process.env.GEO_SERVICE_URL ?? "http://localhost:8000";
 const sql = postgres(connectionString, { max: 4, onnotice: () => {} });
 
 const BARANGAY_NAMES = [
-  "Alasas", "Baliti", "Bulaon", "Calulut", "Del Carmen", "Del Pilar", "Del Rosario",
-  "Dolores", "Juliana", "Lara", "Lourdes", "Maimpis", "Malino", "Malpitic", "Pandaras",
-  "Panipuan", "Pulung Bulu", "Quebiawan", "Sagrada Familia", "San Agustin", "San Felipe",
-  "San Isidro", "San Jose", "San Juan", "San Nicolas", "San Pedro", "Santa Lucia",
-  "Santa Teresita", "Santo Niño", "Santo Rosario", "Sapa Libutad", "Sindalan",
-  "Telabastagan", "San Bartolome", "San Vicente",
+  "Alasas", "Baliti", "Bulaon", "Calulut", "Del Carmen", "Dela Paz Norte",
+  "Dela Paz Sur", "Del Pilar", "Del Rosario", "Dolores", "Juliana", "Lara",
+  "Lourdes", "Magliman", "Maimpis", "Malino", "Malpitic", "Pandaras", "Panipuan",
+  "Pulung Bulo", "Quebiawan", "Saguin", "San Agustin", "San Felipe", "San Isidro",
+  "San Jose", "San Juan", "San Nicolas", "San Pedro Cutud", "Santa Lucia",
+  "Santa Teresita", "Santo Niño", "Santo Rosario", "Sindalan", "Telabastagan",
 ];
+
+// The public masterlist abbreviates some names; the registry uses the official form.
+const BARANGAY_ALIASES = {
+  "sta. lucia": "Santa Lucia",
+  "sta. teresita": "Santa Teresita",
+  "sto. niño": "Santo Niño",
+  "sto. nino": "Santo Niño",
+  "sto. rosario": "Santo Rosario",
+  "san pedro": "San Pedro Cutud",
+  "pulung bulu": "Pulung Bulo",
+};
 
 const SOUTH = 14.98;
 const WEST = 120.6;
@@ -36,6 +49,22 @@ const CATEGORIES = [
   { key: "transport", label: "Transport", perSqm: 12000, share: 0.03, area: [60, 400] },
   { key: "real_estate", label: "Real estate", perSqm: 20000, share: 0.02, area: [40, 300] },
 ];
+
+const TAX_CATEGORY_BY_BUSINESS = {
+  retail: "retailer_other",
+  wholesale: "wholesaler",
+  manufacturing: "manufacturer",
+  food_service: "services",
+  services: "services",
+  health: "services",
+  education: "services",
+  accommodation: "services",
+  transport: "services",
+  real_estate: "services",
+  contractor: "contractor",
+  bank: "bank",
+  peddler: "peddler",
+};
 
 const NAME_START = [
   "JMC", "Golden", "Prime", "Northgate", "San Fernando", "Capitol", "Riverside", "Heritage",
@@ -136,27 +165,25 @@ async function main() {
     `;
   }
 
-  console.log("Loading provisional LBT schedule (replace with Ordinance 2017-033)...");
+  console.log("Loading Ordinance 2017-033 business tax schedule...");
+  const scheduleConfig = JSON.parse(
+    readFileSync(new URL("../../../config/tax-schedule-2017-033.json", import.meta.url), "utf8"),
+  );
   const [schedule] = await sql`
     INSERT INTO tax_schedules (name, ordinance, effective_year, is_active)
-    VALUES ('Pilot LBT schedule', 'PROVISIONAL — replace with Ordinance 2017-033', 2026, true)
+    VALUES (${scheduleConfig.name}, ${scheduleConfig.ordinance}, ${scheduleConfig.effective_year}, true)
     RETURNING id
   `;
-  const brackets = [
-    ["Up to 400,000", 0, 400000, 200, 0.005],
-    ["400,001 to 800,000", 400000, 800000, 2200, 0.0055],
-    ["800,001 to 1,600,000", 800000, 1600000, 4400, 0.006],
-    ["1,600,001 to 3,200,000", 1600000, 3200000, 9200, 0.0065],
-    ["3,200,001 to 6,400,000", 3200000, 6400000, 19600, 0.007],
-    ["6,400,001 to 12,800,000", 6400000, 12800000, 42000, 0.0075],
-    ["Above 12,800,000", 12800000, null, 90000, 0.0075],
-  ];
-  for (let i = 0; i < brackets.length; i += 1) {
-    const [label, min, max, base, rate] = brackets[i];
-    await sql`
-      INSERT INTO tax_brackets (schedule_id, sort, min_gross, max_gross, base_tax, marginal_rate, label)
-      VALUES (${schedule.id}, ${i}, ${min}, ${max}, ${base}, ${rate}, ${label})
-    `;
+  for (const [category, definition] of Object.entries(scheduleConfig.categories)) {
+    for (let i = 0; i < definition.brackets.length; i += 1) {
+      const [min, base, rate, label] = definition.brackets[i];
+      await sql`
+        INSERT INTO tax_brackets (
+          schedule_id, category, sort, min_gross, max_gross, base_tax, marginal_rate, label
+        )
+        VALUES (${schedule.id}, ${category}, ${i}, ${min}, NULL, ${base}, ${rate}, ${label})
+      `;
+    }
   }
 
   const [importRow] = await sql`
@@ -183,19 +210,69 @@ async function main() {
 
     const [row] = await sql`
       INSERT INTO businesses (
-        permit_no, name, owner_name, address, barangay_id, category,
+        permit_no, name, owner_name, address, barangay_id, category, tax_category,
         declared_floor_area, gross_sales, employees, lat, lng, geom, import_id
       )
       VALUES (
         ${permitNo}, ${name}, ${owner},
         ${`${randomInt(1, 250)} ${pick(["Mabini", "Rizal", "Bonifacio", "Del Pilar", "Quezon"])} St., ${barangayName}`},
         (SELECT id FROM barangays WHERE name = ${barangayName}),
-        ${category.key}, ${declaredArea}, ${grossSales}, ${randomInt(2, 45)},
+        ${category.key}, ${TAX_CATEGORY_BY_BUSINESS[category.key] ?? "services"},
+        ${declaredArea}, ${grossSales}, ${randomInt(2, 45)},
         ${lat}, ${lng}, ST_SetSRID(ST_Point(${lng}, ${lat}), 4326), ${importRow.id}
       )
       RETURNING id
     `;
     businesses.push({ id: row.id, lat, lng, declaredArea, grossSales, category: category.key, name });
+  }
+
+  console.log("Loading published business masterlist sample...");
+  const masterlistPath = new URL(
+    "./fixtures/csfp-business-masterlist-sample.csv",
+    import.meta.url,
+  );
+  let masterlistCount = 0;
+  if (existsSync(masterlistPath)) {
+    const records = parse(readFileSync(masterlistPath, "utf8"), {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+      bom: true,
+    });
+    const accepted = [];
+    for (const record of records) {
+      const barangay = normalizeBarangay(record.barangay);
+      const mapped = mapBusinessLine(record.business_line);
+      if (!record.business_name || !barangay || !mapped) continue;
+      accepted.push({ record, barangay, ...mapped });
+    }
+    const [masterlistImport] = await sql`
+      INSERT INTO imports (filename, uploaded_by, status, total_rows, accepted_rows, rejected_rows, report)
+      SELECT 'csfp-business-masterlist-sample.csv', id, 'completed',
+             ${records.length}, ${accepted.length}, ${records.length - accepted.length}, '[]'::jsonb
+      FROM users ORDER BY id LIMIT 1
+      RETURNING id
+    `;
+    for (let i = 0; i < accepted.length; i += 1) {
+      const { record, barangay, category, taxCategory } = accepted[i];
+      await sql`
+        INSERT INTO businesses (
+          permit_no, name, address, barangay_id, category, tax_category,
+          declared_floor_area, gross_sales, registry_only, import_id
+        )
+        VALUES (
+          ${`CSFP-ML-${String(i + 1).padStart(4, "0")}`},
+          ${record.business_name},
+          ${record.business_address || null},
+          (SELECT id FROM barangays WHERE name = ${barangay}),
+          ${category}, ${taxCategory},
+          0, 0, true, ${masterlistImport.id}
+        )
+      `;
+    }
+    masterlistCount = accepted.length;
+  } else {
+    console.warn("  masterlist sample not found; skipping registry-only rows");
   }
 
   console.log("Loading detections and running the pipeline...");
@@ -334,13 +411,52 @@ async function main() {
   console.log("");
   console.log("Seed complete.");
   console.log(`  barangays:   ${BARANGAY_NAMES.length}`);
-  console.log(`  businesses:  100`);
+  console.log(`  businesses:  ${100 + masterlistCount}`);
+  console.log(`  registry-only rows from masterlist: ${masterlistCount}`);
   console.log(`  detections:  ${flagged.length}`);
   console.log(`  cases:       ${cases.length}`);
   console.log(`  evaluated:   ${evaluated}/${flagged.length}`);
   console.log("");
-  console.log("Boundaries and rates are synthetic pilot fixtures. Replace them with the");
-  console.log("city's boundary file and Ordinance 2017-033 before any real assessment.");
+  console.log("Tax rates follow Ordinance 2017-033. Boundaries are still synthetic;");
+  console.log("replace them with the CPDCO boundary file before any real assessment.");
+}
+
+function normalizeBarangay(raw) {
+  if (!raw) return null;
+  const key = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  if (BARANGAY_ALIASES[key]) return BARANGAY_ALIASES[key];
+  return BARANGAY_NAMES.find((name) => name.toLowerCase() === key) ?? null;
+}
+
+function mapBusinessLine(raw) {
+  const line = (raw ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (!line) return null;
+  const essential = /\bE$/.test(line);
+  if (line.startsWith("RETAILERS")) {
+    return { category: "retail", taxCategory: essential ? "retailer_essential" : "retailer_other" };
+  }
+  if (line.startsWith("WHOLESALERS") || line.startsWith("DISTRIBUTORS")) {
+    return {
+      category: "wholesale",
+      taxCategory: essential ? "wholesaler_essential" : "wholesaler",
+    };
+  }
+  if (line.startsWith("MANUFACTURERS") || line.startsWith("EXPORTERS")) {
+    return {
+      category: "manufacturing",
+      taxCategory: essential ? "manufacturer_essential" : "manufacturer",
+    };
+  }
+  if (line.startsWith("CONTRACTORS")) {
+    return { category: "contractor", taxCategory: "contractor" };
+  }
+  if (line.startsWith("BANKS")) {
+    return { category: "bank", taxCategory: "bank" };
+  }
+  if (line.startsWith("SERVICES")) {
+    return { category: "services", taxCategory: "services" };
+  }
+  return { category: "other", taxCategory: "services" };
 }
 
 function weightedCategory() {

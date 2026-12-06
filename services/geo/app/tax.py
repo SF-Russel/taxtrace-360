@@ -3,6 +3,39 @@ from typing import TypedDict
 
 MONEY = Decimal("0.01")
 
+# Section 51 categories of Ordinance 2017-033. Each one has its own bracket
+# table, so the same turnover can owe very different amounts.
+TAX_CATEGORIES = (
+    "manufacturer",
+    "manufacturer_essential",
+    "wholesaler",
+    "wholesaler_essential",
+    "retailer_essential",
+    "retailer_other",
+    "contractor",
+    "bank",
+    "services",
+    "peddler",
+)
+DEFAULT_TAX_CATEGORY = "services"
+
+BUSINESS_TO_TAX_CATEGORY: dict[str, str] = {
+    "retail": "retailer_other",
+    "wholesale": "wholesaler",
+    "manufacturing": "manufacturer",
+    "contractor": "contractor",
+    "bank": "bank",
+    "peddler": "peddler",
+}
+
+
+def default_tax_category(business_category: str | None) -> str:
+    """Map a free-text registry category to its Section 51 schedule."""
+    if not business_category:
+        return DEFAULT_TAX_CATEGORY
+    key = business_category.strip().lower()
+    return BUSINESS_TO_TAX_CATEGORY.get(key, DEFAULT_TAX_CATEGORY)
+
 
 class Bracket(TypedDict):
     min_gross: Decimal
@@ -21,6 +54,7 @@ class Assessment(TypedDict):
     implied_gross_sales: Decimal
     flagged: bool
     bracket_label: str
+    tax_category: str
 
 
 def money(value: Decimal) -> Decimal:
@@ -66,6 +100,7 @@ def assess(
     threshold: Decimal,
     unregistered: bool,
     estimated_gross_sales: Decimal | None = None,
+    tax_category: str = DEFAULT_TAX_CATEGORY,
 ) -> Assessment:
     """Compare declared area with the measured footprint and estimate the gap.
 
@@ -94,9 +129,7 @@ def assess(
         declared_tax = compute_tax(declared_gross_sales, brackets)
         assessed_tax = compute_tax(implied, brackets)
         flagged = ratio >= threshold
-        bracket_label = (
-            find_bracket(implied, brackets)["label"] if implied > 0 and brackets else ""
-        )
+        bracket_label = find_bracket(implied, brackets)["label"] if implied > 0 and brackets else ""
 
     gap = assessed_tax - declared_tax
     if gap < 0 or not flagged:
@@ -113,4 +146,5 @@ def assess(
         "implied_gross_sales": money(implied),
         "flagged": flagged,
         "bracket_label": bracket_label,
+        "tax_category": tax_category,
     }

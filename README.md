@@ -71,16 +71,27 @@ Change the password before any shared demo. The accounts are local fixtures, not
 
 ### What the seed loads
 
-Everything below is synthetic and labelled as such in the interface:
+Everything below is synthetic except the tax schedule and the registry sample, which are
+labelled by source in the interface:
 
-- 35 barangay polygons on a grid, using San Fernando barangay names
-- four zoning polygons and one provisional local business tax schedule
-- 100 permit records with declared floor area and gross sales
+- 35 barangay polygons on a grid, using the official San Fernando barangay names
+- four synthetic zoning polygons
+- the Ordinance 2017-033 Section 51 tax schedule, ten category tables
+- 100 synthetic permit records with declared floor area and gross sales
+- 400 real rows from the published business masterlist, as registry-only records
 - 12 detections: 10 under-declaring structures and 2 unregistered structures
 - 12 cases spread across the review lifecycle
 
-The boundaries are not the city's boundary file. The rates are not Ordinance 2017-033. Replace both
-before any real assessment.
+The boundaries are not the city's boundary file. The rates are Ordinance 2017-033, but the
+geography still has to be replaced before any real assessment.
+
+To convert a fresh masterlist PDF yourself:
+
+```bash
+python tools/pdf_masterlist_to_csv.py masterlist.pdf masterlist.csv --sample 400
+```
+
+Then upload the CSV in the staff portal with "public business masterlist" checked.
 
 If the migrate or seed command runs before PostgreSQL is ready, wait for the health check and run
 it again. `docker compose ps` shows the state.

@@ -32,10 +32,13 @@ export async function uploadRegistry(
   const permitRows = await sql<{ permit_no: string }[]>`SELECT permit_no FROM businesses`;
   const barangayNames = new Set(barangayRows.map((row) => row.name));
   const existingPermitNos = new Set(permitRows.map((row) => row.permit_no));
+  const registryOnly = formData.get("registryOnly") === "on";
 
   let prepared;
   try {
-    prepared = prepareImport(await file.text(), { barangayNames, existingPermitNos });
+    prepared = prepareImport(await file.text(), { barangayNames, existingPermitNos }, {
+      registryOnly,
+    });
   } catch (error) {
     return { error: (error as Error).message };
   }
@@ -63,20 +66,21 @@ export async function uploadRegistry(
       for (const row of prepared.accepted) {
         await transaction`
           INSERT INTO businesses (
-            permit_no, name, owner_name, address, barangay_id, category,
-            declared_floor_area, gross_sales, employees, lat, lng, geom, import_id
+            permit_no, name, owner_name, address, barangay_id, category, tax_category,
+            declared_floor_area, gross_sales, employees, lat, lng, geom, registry_only, import_id
           )
           VALUES (
             ${row.permit_no}, ${row.name}, ${row.owner_name}, ${row.address},
             (SELECT id FROM barangays WHERE name = ${row.barangay}),
-            ${row.category}, ${row.declared_floor_area}, ${row.gross_sales}, ${row.employees},
+            ${row.category}, ${row.tax_category},
+            ${row.declared_floor_area}, ${row.gross_sales}, ${row.employees},
             ${row.lat}, ${row.lng},
             CASE
               WHEN ${row.lat}::double precision IS NOT NULL AND ${row.lng}::double precision IS NOT NULL
               THEN ST_SetSRID(ST_Point(${row.lng}::double precision, ${row.lat}::double precision), 4326)
               ELSE NULL
             END,
-            ${importRow.id}
+            ${row.registry_only}, ${importRow.id}
           )
         `;
       }
@@ -92,7 +96,11 @@ export async function uploadRegistry(
 
   return {
     ok: true,
-    message: `Imported ${prepared.accepted.length} rows, rejected ${rejected}.`,
+    message: `Imported ${prepared.accepted.length} rows, rejected ${rejected}.${
+      prepared.registryOnly
+        ? " Registry-only rows carry no turnover until e-BPLS data is loaded."
+        : ""
+    }`,
   };
 }
 

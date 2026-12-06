@@ -33,6 +33,7 @@ class AssessRequest(BaseModel):
     unregistered: bool = False
     estimated_gross_sales: Decimal | None = None
     brackets: list[BracketIn]
+    tax_category: str = "services"
 
 
 class EvaluateRequest(BaseModel):
@@ -70,13 +71,13 @@ def assess_tax(payload: AssessRequest) -> dict[str, Any]:
             threshold=payload.threshold,
             unregistered=payload.unregistered,
             estimated_gross_sales=payload.estimated_gross_sales,
+            tax_category=payload.tax_category,
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
     return {
-        key: (str(value) if isinstance(value, Decimal) else value)
-        for key, value in result.items()
+        key: (str(value) if isinstance(value, Decimal) else value) for key, value in result.items()
     }
 
 

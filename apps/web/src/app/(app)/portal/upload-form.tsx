@@ -42,6 +42,17 @@ export function UploadForm() {
           </a>
           .
         </p>
+        <label className="mt-3 flex items-start gap-2 text-xs leading-5 text-muted">
+          <input
+            type="checkbox"
+            name="registryOnly"
+            className="mt-0.5 h-4 w-4 rounded-sm border-line"
+          />
+          <span>
+            This is the public business masterlist. It has no permit number, floor area, or
+            turnover, so those values are generated or left at zero.
+          </span>
+        </label>
       </div>
 
       {state?.error ? (

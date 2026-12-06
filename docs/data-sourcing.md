@@ -136,9 +136,11 @@ Two provisions matter for the product:
 - **Section 54, Newly Started Business.** Different rule for first-year businesses; the
   current engine does not model it.
 
-Action: replace the provisional schedule with the bracketed tables and add a
-`business_category` dimension. This changes results materially — a retailer at ₱1M turnover
-owes roughly ₱18,150 under the ordinance, not the ~₱7,600 the placeholder produces.
+Implemented in this change: the provisional continuous schedule was replaced with the
+Section 51 bracket tables, keyed by `tax_category`. A retailer at ₱1M turnover now owes
+₱23,100 (₱13,200 + 1.65% of ₱600,000), where the placeholder produced ~₱7,600. The
+published masterlist is also importable as registry-only rows (no turnover), guarded by a
+checkbox in the staff portal.
 
 ## 5. Map imagery keys (optional)
 
@@ -182,10 +184,14 @@ now.
 
 Ready to swap in without waiting on anyone:
 
-1. Import the public masterlist and check alias coverage against real headers.
+1. Import the public masterlist and check alias coverage against real headers. **Done** —
+   `tools/pdf_masterlist_to_csv.py` converts the PDF, and the portal accepts it in
+   registry-only mode.
 2. Replace synthetic barangay polygons with HDX/Georisk geometry for `0305416`.
-3. Replace the provisional tax schedule with the ordinance tables in §4.
-4. Add `business_category` and the Section 52 PIL lookup to the assessment path.
+3. Replace the provisional tax schedule with the ordinance tables in §4. **Done** —
+   `config/tax-schedule-2017-033.json`.
+4. Add `business_category` and the Section 52 PIL lookup to the assessment path. **Partly
+   done** — `tax_category` is wired through; the PIL schedule still needs the CTO.
 
 Waiting on the city:
 

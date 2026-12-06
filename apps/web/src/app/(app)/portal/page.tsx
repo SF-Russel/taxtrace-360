@@ -41,11 +41,11 @@ export default async function PortalPage() {
   `;
 
   const brackets = await sql<ScheduleBracket[]>`
-    SELECT b.id, b.label, b.min_gross, b.max_gross, b.base_tax, b.marginal_rate
+    SELECT b.id, b.category, b.label, b.min_gross, b.max_gross, b.base_tax, b.marginal_rate
     FROM tax_brackets b
     JOIN tax_schedules s ON s.id = b.schedule_id
     WHERE s.is_active = true
-    ORDER BY b.sort
+    ORDER BY b.category, b.sort
   `;
 
   const [counts] = await sql<{ businesses: number; cases: number }[]>`
@@ -162,11 +162,12 @@ export default async function PortalPage() {
               Local business tax schedule
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-              Rate on the excess of declared gross sales over each bracket minimum.
+              Ordinance 2017-033 Section 51, one bracket table per business category. Tax is the
+              base amount plus the rate applied to the excess over the bracket minimum.
             </p>
           </div>
-          <p className="rounded-sm border border-warn/25 bg-[#fbf1e4] px-3 py-2 text-xs text-warn">
-            Provisional pilot rates — not Ordinance 2017-033
+          <p className="rounded-sm border border-[#c9d8cc] bg-[#e8f0e9] px-3 py-2 text-xs text-[#1d5a3a]">
+            Source: City Ordinance No. 2017-033
           </p>
         </div>
         <div className="mt-5">
@@ -177,8 +178,8 @@ export default async function PortalPage() {
           )}
         </div>
         <p className="mt-4 text-xs leading-5 text-muted">
-          Highest declared bracket currently:{" "}
-          {brackets.at(-1)?.label ?? "—"}.
+          {brackets.length} brackets across{" "}
+          {new Set(brackets.map((bracket) => bracket.category)).size} Section 51 categories.
         </p>
       </section>
 

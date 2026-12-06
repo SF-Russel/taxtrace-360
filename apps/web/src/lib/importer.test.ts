@@ -1,5 +1,15 @@
 ﻿import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { prepareImport } from "./importer";
+
+const OFFICIAL_BARANGAYS = [
+  "Alasas", "Baliti", "Bulaon", "Calulut", "Del Carmen", "Dela Paz Norte",
+  "Dela Paz Sur", "Del Pilar", "Del Rosario", "Dolores", "Juliana", "Lara",
+  "Lourdes", "Magliman", "Maimpis", "Malino", "Malpitic", "Pandaras", "Panipuan",
+  "Pulung Bulo", "Quebiawan", "Saguin", "San Agustin", "San Felipe", "San Isidro",
+  "San Jose", "San Juan", "San Nicolas", "San Pedro Cutud", "Santa Lucia",
+  "Santa Teresita", "Santo Niño", "Santo Rosario", "Sindalan", "Telabastagan",
+];
 
 const context = {
   barangayNames: new Set(["Sindalan", "Del Pilar"]),
@@ -84,6 +94,45 @@ describe("prepareImport", () => {
     const csv = ["business_name,barangay,category,declared_floor_area,gross_sales", "X,Sindalan,retail,1,2"].join("\n");
 
     expect(() => prepareImport(csv, context)).toThrow(/Missing required columns/);
+  });
+
+  it("imports the public masterlist without a permit number or turnover", () => {
+    const csv = [
+      "business_name,business_phone,business_address,barangay,business_line",
+      "UZOH HIS AND HER SALON,406-4776,Macabakle,Dolores,SERVICES",
+      "ABC Retail,0917,123 Main,Sta. Lucia,RETAILERS E",
+    ].join("\n");
+
+    const result = prepareImport(
+      csv,
+      { barangayNames: new Set(["Dolores", "Santa Lucia"]), existingPermitNos: new Set() },
+      { registryOnly: true },
+    );
+
+    expect(result.accepted).toHaveLength(2);
+    expect(result.accepted[0]!.permit_no).toMatch(/^REG-[0-9A-F]{10}$/);
+    expect(result.accepted[0]!.gross_sales).toBe(0);
+    expect(result.accepted[0]!.registry_only).toBe(true);
+    expect(result.accepted[0]!.tax_category).toBe("services");
+    expect(result.accepted[1]!.barangay).toBe("Santa Lucia");
+    expect(result.accepted[1]!.tax_category).toBe("retailer_essential");
+  });
+
+  it("accepts every row of the committed masterlist sample", () => {
+    const csv = readFileSync(
+      new URL("../../scripts/fixtures/csfp-business-masterlist-sample.csv", import.meta.url),
+      "utf8",
+    );
+
+    const result = prepareImport(
+      csv,
+      { barangayNames: new Set(OFFICIAL_BARANGAYS), existingPermitNos: new Set() },
+      { registryOnly: true },
+    );
+
+    const rejected = result.report.filter((row) => row.status === "rejected");
+    expect(rejected.map((row) => `row ${row.row}: ${row.reasons.join(" ")}`)).toEqual([]);
+    expect(result.accepted).toHaveLength(400);
   });
 });
 

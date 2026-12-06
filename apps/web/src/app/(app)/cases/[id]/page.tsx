@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/authz";
 import { getCaseDetail, getCaseEvents } from "@/lib/case-data";
 import { caseStatusDescriptions, nextStatuses } from "@/lib/cases";
-import { categoryLabel } from "@/lib/categories";
+import { categoryLabel, taxCategoryLabel } from "@/lib/categories";
 import { dateTime, number, percent, peso, sizeClassLabel } from "@/lib/format";
 import { StatusBadge } from "@/components/status-badge";
 import { TransitionForm } from "./transition-form";
@@ -50,7 +50,8 @@ export default async function CaseDetailPage({ params }: PageProps) {
             </h1>
             <p className="mt-2 text-sm leading-6 text-muted">
               {detail.barangay ?? "Unassigned barangay"} ·{" "}
-              {detail.category ? categoryLabel(detail.category) : "No registry category"} ·{" "}
+              {detail.category ? categoryLabel(detail.category) : "No registry category"}
+              {detail.tax_category ? ` (${taxCategoryLabel(detail.tax_category)})` : ""} ·{" "}
               {detail.detection_address ?? detail.business_address ?? "No address on record"}
             </p>
           </div>

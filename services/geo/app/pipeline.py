@@ -7,7 +7,12 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from app.tax import Bracket, assess
+from app.tax import (
+    DEFAULT_TAX_CATEGORY,
+    Bracket,
+    assess,
+    default_tax_category,
+)
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 FALLBACK_GROSS_PER_SQM = Decimal("12000")
@@ -34,16 +39,19 @@ def load_settings(conn: psycopg.Connection[dict[str, Any]]) -> dict[str, Decimal
     return settings
 
 
-def load_brackets(conn: psycopg.Connection[dict[str, Any]]) -> list[Bracket]:
+def load_brackets(conn: psycopg.Connection[dict[str, Any]], category: str) -> list[Bracket]:
     rows = conn.execute(
         """
         SELECT b.min_gross, b.max_gross, b.base_tax, b.marginal_rate, b.label
         FROM tax_brackets b
         JOIN tax_schedules s ON s.id = b.schedule_id
-        WHERE s.is_active = true
+        WHERE s.is_active = true AND b.category = %s
         ORDER BY b.sort
-        """
+        """,
+        (category,),
     ).fetchall()
+    if not rows and category != DEFAULT_TAX_CATEGORY:
+        return load_brackets(conn, DEFAULT_TAX_CATEGORY)
     return [
         {
             "min_gross": row["min_gross"],
@@ -59,9 +67,7 @@ def load_brackets(conn: psycopg.Connection[dict[str, Any]]) -> list[Bracket]:
 def reverse_geocode(conn: psycopg.Connection[dict[str, Any]], lat: float, lng: float) -> str | None:
     """Nominatim lookup with a persistent cache. Returns None when unavailable."""
     key = f"{lat:.5f},{lng:.5f}"
-    cached = conn.execute(
-        "SELECT address FROM geocode_cache WHERE key = %s", (key,)
-    ).fetchone()
+    cached = conn.execute("SELECT address FROM geocode_cache WHERE key = %s", (key,)).fetchone()
     if cached is not None:
         return str(cached["address"])
 
@@ -132,6 +138,7 @@ def find_candidates(
           b.name,
           b.permit_no,
           b.category,
+          b.tax_category,
           b.declared_floor_area,
           b.gross_sales,
           ST_Distance(b.geom::geography, d.geom::geography) AS distance_m
@@ -211,12 +218,15 @@ def evaluate_detection(
         address = f"{barangay_name or 'Unassigned'}, San Fernando, Pampanga"
 
     candidates = find_candidates(conn, detection_id, radius)
-    brackets = load_brackets(conn)
+    best = candidates[0] if candidates else None
+    unregistered = best is None
+    tax_category = (
+        best["tax_category"] if best and best["tax_category"] else None
+    ) or default_tax_category(best["category"] if best else None)
+    brackets = load_brackets(conn, str(tax_category))
     if not brackets:
         raise RuntimeError("No active tax schedule is configured")
 
-    best = candidates[0] if candidates else None
-    unregistered = best is None
     estimated_gross = None
     if unregistered:
         estimated_gross = (median_gross_per_sqm(conn) * measured).quantize(Decimal("0.01"))
@@ -229,6 +239,7 @@ def evaluate_detection(
         threshold=threshold,
         unregistered=unregistered,
         estimated_gross_sales=estimated_gross,
+        tax_category=str(tax_category),
     )
 
     existing = conn.execute(
@@ -258,6 +269,7 @@ def evaluate_detection(
                 "turnover is the citywide median sales per square metre times measured area."
             ),
             "bracket": assessment["bracket_label"],
+            "tax_category": tax_category,
             "imagery": imagery_links(lat, lng),
             "measured_area": str(measured),
             "declared_area": str(best["declared_floor_area"]) if best else "0",
@@ -268,9 +280,9 @@ def evaluate_detection(
             INSERT INTO cases (
               detection_id, business_id, status, declared_floor_area, measured_floor_area,
               footprint_ratio, declared_gross_sales, implied_gross_sales, declared_tax,
-              assessed_tax, estimated_gap, size_class, rationale
+              assessed_tax, estimated_gap, size_class, tax_category, rationale
             )
-            VALUES (%s, %s, 'new', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, 'new', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -285,6 +297,7 @@ def evaluate_detection(
                 assessment["assessed_tax"],
                 assessment["estimated_gap"],
                 assessment["size_class"],
+                str(tax_category),
                 Jsonb(rationale),
             ),
         ).fetchone()

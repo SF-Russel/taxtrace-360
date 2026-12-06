@@ -28,6 +28,7 @@ export type CaseRationale = {
   unregistered?: boolean;
   assumption?: string;
   bracket?: string;
+  tax_category?: string;
   imagery?: { street_view?: string; map?: string };
   measured_area?: string;
   declared_area?: string;
@@ -41,6 +42,7 @@ export type CaseDetail = {
   permit_no: string | null;
   business_address: string | null;
   category: string | null;
+  tax_category: string | null;
   barangay: string | null;
   lat: number;
   lng: number;
@@ -99,7 +101,7 @@ export async function getCaseDetail(id: number): Promise<CaseDetail | null> {
            d.address AS detection_address, d.footprint_sqm,
            d.created_at AS detection_created_at,
            b.name AS business_name, b.permit_no, b.address AS business_address,
-           b.category, br.name AS barangay, u.name AS reviewer
+           b.category, c.tax_category, br.name AS barangay, u.name AS reviewer
     FROM cases c
     JOIN detections d ON d.id = c.detection_id
     LEFT JOIN businesses b ON b.id = c.business_id
