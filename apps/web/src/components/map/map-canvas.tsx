@@ -389,7 +389,7 @@ export function MapLegend({ cases }: { cases: MapCase[] }) {
         <span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#b7791f] bg-[#d9a441]/20" />
         Zoning overlay
       </li>
-      <li>Boundaries and rates are synthetic pilot fixtures.</li>
+      <li>Boundaries are synthetic; tax rates follow Ordinance 2017-033.</li>
     </ul>
   );
 }

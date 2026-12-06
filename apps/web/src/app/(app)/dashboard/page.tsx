@@ -36,8 +36,9 @@ export default async function DashboardPage() {
 
       {settings.demoMode ? (
         <p className="rounded-sm border border-warn/25 bg-[#fbf1e4] px-4 py-3 text-sm text-warn">
-          Synthetic pilot fixtures are loaded: boundaries, permits, and tax rates are not the
-          city&apos;s official data. Replace them before any real assessment.
+          Demo data is loaded: barangay boundaries and the tax-bearing permit records are
+          synthetic. Tax rates follow Ordinance 2017-033. Replace the geography before any real
+          assessment.
         </p>
       ) : null}
 

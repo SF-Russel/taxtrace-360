@@ -112,8 +112,8 @@ export default async function AnalyticsPage() {
           <div>
             <dt className="font-semibold text-ink">Estimated gap</dt>
             <dd className="mt-1 leading-6 text-muted">
-              Assessed tax minus declared tax, using the provisional schedule and the area-ratio
-              assumption.
+              Assessed tax minus declared tax, using the Ordinance 2017-033 schedule and the
+              area-ratio assumption.
             </dd>
           </div>
           <div>

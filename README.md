@@ -23,7 +23,9 @@ Pilot site: City of San Fernando, Pampanga.
 | Revenue dashboard, barangay hotspots, CSV export | Done |
 | Input validation and policy settings in the staff portal | Done |
 | Synthetic pilot fixtures: 35 barangays, zoning, 100 permits, 12 cases | Done |
-| Real registry, real boundaries, Ordinance 2017-033 | Waiting on the city |
+| Ordinance 2017-033 business tax schedule, all ten categories | Done |
+| Published business masterlist imported as registry-only rows | Done |
+| Certified boundaries, tax-bearing registry fields, PIL schedule | Waiting on the city |
 
 Phase 2 additions such as automatic building detection, crowdsourcing, and mobile capture are
 not started, by design.
@@ -261,9 +263,13 @@ An untested backup is not a backup. Restore one before the pilot demo.
 
 ## Next
 
-Phase 1 is complete against synthetic fixtures. The next step is not more code: it is replacing
-the fixtures with the city's registry export, boundary file, and Ordinance 2017-033, then running a
-reviewed pilot with real auditors. Phase 2 proposals (automatic building detection, crowdsourced
-reports, mobile capture) stay out of scope until the Phase 1 workflow is accepted.
+Phase 1 is complete. The tax schedule is the real Ordinance 2017-033 and the published masterlist
+imports as registry-only rows, but the geography is still synthetic and the registry rows carry no
+turnover. The next step is not more code: it is the certified boundary file, the tax-bearing
+registry export, and a reviewed pilot with real auditors. Phase 2 proposals (automatic building
+detection, crowdsourced reports, mobile capture) stay out of scope until the Phase 1 workflow is
+accepted.
+
+The current state, gaps, and review checklist are in [docs/status.md](docs/status.md).
 
 The full plan is in `../TaxTrace-360_Tech_Stack_and_Development_Plan.md`.
