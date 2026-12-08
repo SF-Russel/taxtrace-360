@@ -36,9 +36,9 @@ export default async function DashboardPage() {
 
       {settings.demoMode ? (
         <p className="rounded-sm border border-warn/25 bg-[#fbf1e4] px-4 py-3 text-sm text-warn">
-          Demo data is loaded: barangay boundaries and the tax-bearing permit records are
-          synthetic. Tax rates follow Ordinance 2017-033. Replace the geography before any real
-          assessment.
+          Demo data is loaded: permit records are synthetic. Barangay boundaries are indicative
+          PSA/NAMRIA 2023 polygons, not the certified CPDCO file. Tax rates follow Ordinance
+          2017-033. Replace the geography before any real assessment.
         </p>
       ) : null}
 

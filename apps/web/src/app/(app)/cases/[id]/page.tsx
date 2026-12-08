@@ -117,8 +117,10 @@ export default async function CaseDetailPage({ params }: PageProps) {
             <p className="mt-4 rounded-sm border border-line bg-paper px-4 py-3 text-xs leading-5 text-muted">
               {detail.rationale.assumption ??
                 "The pilot assumes turnover scales with floor area."}{" "}
-              Schedule bracket: {detail.rationale.bracket || "not available"}. Rates are
-              provisional until Ordinance 2017-033 is loaded.
+              Schedule:{" "}
+              {detail.tax_category ? taxCategoryLabel(detail.tax_category) : "services"} · bracket{" "}
+              {detail.rationale.bracket || "not available"}. Rates follow Ordinance 2017-033,
+              Section 51. This is an estimate for review, not a final assessment.
             </p>
           </section>
 

@@ -55,6 +55,7 @@ export async function getMapData(): Promise<MapData> {
     LEFT JOIN barangays br ON br.id = b.barangay_id
     WHERE b.geom IS NOT NULL AND b.status = 'active'
     ORDER BY b.name
+    LIMIT 2000
   `;
 
   const cases = await sql<MapCase[]>`
@@ -68,6 +69,7 @@ export async function getMapData(): Promise<MapData> {
     LEFT JOIN businesses b ON b.id = c.business_id
     LEFT JOIN barangays br ON br.id = d.barangay_id
     ORDER BY c.estimated_gap DESC
+    LIMIT 1000
   `;
 
   const barangays = await sql<MapArea[]>`

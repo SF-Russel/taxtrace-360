@@ -22,7 +22,8 @@ Pilot site: City of San Fernando, Pampanga.
 | Case queue, case detail, allowed transitions, audit-only decisions | Done |
 | Revenue dashboard, barangay hotspots, CSV export | Done |
 | Input validation and policy settings in the staff portal | Done |
-| Synthetic pilot fixtures: 35 barangays, zoning, 100 permits, 12 cases | Done |
+| 35 barangay polygons from PSA/NAMRIA; zoning, 100 permits, 12 cases | Done |
+| Indicative geography swapped in for the synthetic grid | Done |
 | Ordinance 2017-033 business tax schedule, all ten categories | Done |
 | Published business masterlist imported as registry-only rows | Done |
 | Certified boundaries, tax-bearing registry fields, PIL schedule | Waiting on the city |
@@ -73,19 +74,31 @@ Change the password before any shared demo. The accounts are local fixtures, not
 
 ### What the seed loads
 
-Everything below is synthetic except the tax schedule and the registry sample, which are
-labelled by source in the interface:
+Everything below is synthetic except the tax schedule, the boundary polygons, and the
+registry sample, which are labelled by source in the interface:
 
-- 35 barangay polygons on a grid, using the official San Fernando barangay names
-- four synthetic zoning polygons
+- 35 barangay polygons from PSA/NAMRIA (2023-11-06), clipped to PSGC `0305416`
+- four illustrative zoning polygons, not read by any assessment
 - the Ordinance 2017-033 Section 51 tax schedule, ten category tables
 - 100 synthetic permit records with declared floor area and gross sales
 - 400 real rows from the published business masterlist, as registry-only records
 - 12 detections: 10 under-declaring structures and 2 unregistered structures
 - 12 cases spread across the review lifecycle
 
-The boundaries are not the city's boundary file. The rates are Ordinance 2017-033, but the
-geography still has to be replaced before any real assessment.
+The barangay polygons are indicative, not the certified CPDCO boundary file, so they are
+suitable for a demo and not for a legal determination. Replace
+`config/barangays-csfp-0305416.geojson` when the city supplies the certified file.
+
+To rebuild that boundary file from the public source:
+
+```bash
+# 1. Download phl_admin4.geojson from the HDX COD-AB release (about 680 MB).
+#    https://data.humdata.org/dataset/cod-ab-phl
+python tools/extract_hdx_barangays.py phl_admin4.geojson config/barangays-csfp-0305416.geojson
+```
+
+The smaller barangay-boundaries release works too:
+`node tools/extract_barangays.mjs barangays.geojson config/barangays-csfp-0305416.geojson`.
 
 To convert a fresh masterlist PDF yourself:
 
@@ -174,8 +187,9 @@ apps/web/                 Next.js UI, API routes, auth, Drizzle schema
 services/geo/             FastAPI service for the spatial and tax pipeline
 db/migrations/            ordered SQL migrations
 docker/                   Dockerfiles and Caddyfile
-config/                   LGU configuration, added in Phase 1
+config/                   LGU configuration and the barangay boundary file
 docs/                     architecture decisions and run notes
+tools/                    PDF conversion and boundary extraction scripts
 compose.yaml              local stack
 compose.prod.yaml         production stack with Caddy
 ```
@@ -254,21 +268,43 @@ Only Caddy publishes ports. The database and the Python service stay on the inte
 Back up before the first real import:
 
 ```bash
-docker compose exec db pg_dump -U taxtrace -Fc taxtrace > backup.dump
+docker compose exec -T db pg_dump -U taxtrace -Fc -f /tmp/taxtrace.dump taxtrace
+docker compose cp db:/tmp/taxtrace.dump ./backup.dump
 ```
 
-An untested backup is not a backup. Restore one before the pilot demo.
+An untested backup is not a backup. The procedure below was rehearsed on 2026-12-06 against
+the seeded database (500 businesses, 12 cases, 35 barangays, 146 brackets):
+
+```bash
+# 1. Dump inside the container (binary format, no shell redirection).
+docker exec taxtrace-db-1 pg_dump -U taxtrace -Fc -f /tmp/taxtrace.dump taxtrace
+docker cp taxtrace-db-1:/tmp/taxtrace.dump backup.dump          # 82 KB, 0.9 s
+
+# 2. Restore into a scratch database on the same server.
+docker exec taxtrace-db-1 dropdb -U taxtrace --if-exists taxtrace_restore
+docker exec taxtrace-db-1 createdb -U taxtrace taxtrace_restore
+docker exec taxtrace-db-1 pg_restore -U taxtrace -d taxtrace_restore --no-owner /tmp/taxtrace.dump
+                                                                  # 1.8 s
+
+# 3. Compare the counts, then drop the scratch database.
+docker exec taxtrace-db-1 psql -U taxtrace -d taxtrace_restore -tAc \
+  "SELECT (SELECT count(*) FROM businesses), (SELECT count(*) FROM cases)"
+docker exec taxtrace-db-1 dropdb -U taxtrace taxtrace_restore
+```
+
+These timings are from a laptop with the seed data. Re-measure after the first real import,
+and store the dump off the host, not beside the database.
 
 ---
 
 ## Next
 
-Phase 1 is complete. The tax schedule is the real Ordinance 2017-033 and the published masterlist
-imports as registry-only rows, but the geography is still synthetic and the registry rows carry no
-turnover. The next step is not more code: it is the certified boundary file, the tax-bearing
-registry export, and a reviewed pilot with real auditors. Phase 2 proposals (automatic building
-detection, crowdsourced reports, mobile capture) stay out of scope until the Phase 1 workflow is
-accepted.
+The code path for Phase 1 is complete. The tax schedule is Ordinance 2017-033, the 35 barangays
+are real PSA/NAMRIA polygons, and the published masterlist imports as registry-only rows. What
+remains is city data, not code: the CPDCO certified boundary file, the tax-bearing registry
+export, the Section 52 presumptive income schedule, and a reviewed pilot with real auditors.
+Phase 2 proposals (automatic building detection, crowdsourced reports, mobile capture) stay out
+of scope until the Phase 1 workflow is accepted.
 
 The current state, gaps, and review checklist are in [docs/status.md](docs/status.md).
 

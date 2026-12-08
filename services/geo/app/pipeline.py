@@ -146,6 +146,10 @@ def find_candidates(
         JOIN businesses b
           ON b.geom IS NOT NULL
          AND b.status = 'active'
+         -- Registry-only rows come from the public masterlist: no turnover, no
+         -- floor area. Matching them would produce a declared-₱0 false gap.
+         AND b.registry_only = false
+         AND b.gross_sales > 0
          AND ST_DWithin(b.geom::geography, d.geom::geography, %s)
         WHERE d.id = %s
         ORDER BY distance_m ASC, b.name ASC
@@ -261,12 +265,18 @@ def evaluate_detection(
                 for row in candidates
             ],
             "unregistered": unregistered,
+            "method": "area_median" if unregistered else "area_ratio",
+            "pil_applied": False,
             "assumption": (
                 "Turnover is assumed to scale with floor area, so the assessed tax "
-                "uses declared sales multiplied by the measured-to-declared area ratio."
+                "uses declared sales multiplied by the measured-to-declared area ratio. "
+                "The Section 52 presumptive income schedule has not been supplied by the "
+                "City Treasurer's Office, so this is a heuristic, not a legal presumption."
                 if not unregistered
                 else "No registered business within the cross-match radius. Estimated "
-                "turnover is the citywide median sales per square metre times measured area."
+                "turnover is the citywide median sales per square metre times measured area. "
+                "The Section 52 presumptive income schedule has not been supplied, so this "
+                "is a heuristic, not a legal presumption."
             ),
             "bracket": assessment["bracket_label"],
             "tax_category": tax_category,

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/authz";
-import { listCases } from "@/lib/case-data";
+import { getCasePage } from "@/lib/case-data";
 import { CASE_STATUSES, caseStatusLabels, isCaseStatus } from "@/lib/cases";
 import { categoryLabel } from "@/lib/categories";
 import { dateTime, number, peso } from "@/lib/format";
@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/status-badge";
 export const dynamic = "force-dynamic";
 
 type PageProps = {
-  searchParams: Promise<{ status?: string | string[] }>;
+  searchParams: Promise<{ status?: string | string[]; page?: string | string[] }>;
 };
 
 export default async function CasesPage({ searchParams }: PageProps) {
@@ -17,7 +17,12 @@ export default async function CasesPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const rawStatus = Array.isArray(params.status) ? params.status[0] : params.status;
   const status = rawStatus && isCaseStatus(rawStatus) ? rawStatus : undefined;
-  const cases = await listCases(status);
+  const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
+  const requestedPage = Number.parseInt(rawPage ?? "1", 10);
+  const { items: cases, total, page, pageSize, pageCount } = await getCasePage(
+    status,
+    Number.isFinite(requestedPage) ? requestedPage : 1,
+  );
 
   return (
     <div className="space-y-6">
@@ -31,8 +36,9 @@ export default async function CasesPage({ searchParams }: PageProps) {
           </p>
         </div>
         <p className="text-sm text-muted">
-          {cases.length} case{cases.length === 1 ? "" : "s"}
+          {total} case{total === 1 ? "" : "s"}
           {status ? ` · ${caseStatusLabels[status]}` : ""}
+          {pageCount > 1 ? ` · page ${page} of ${pageCount}` : ""}
         </p>
       </header>
 
@@ -107,7 +113,55 @@ export default async function CasesPage({ searchParams }: PageProps) {
           </tbody>
         </table>
       </div>
+
+      {pageCount > 1 ? (
+        <nav aria-label="Case pages" className="flex items-center justify-between gap-4">
+          <PageLink href={pageHref(page - 1, status)} disabled={page <= 1}>
+            Previous
+          </PageLink>
+          <p className="text-xs text-muted">
+            Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
+          </p>
+          <PageLink href={pageHref(page + 1, status)} disabled={page >= pageCount}>
+            Next
+          </PageLink>
+        </nav>
+      ) : null}
     </div>
+  );
+}
+
+function pageHref(page: number, status: string | undefined) {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/cases?${query}` : "/cases";
+}
+
+function PageLink({
+  href,
+  disabled,
+  children,
+}: {
+  href: string;
+  disabled: boolean;
+  children: React.ReactNode;
+}) {
+  if (disabled) {
+    return (
+      <span className="inline-flex min-h-9 items-center rounded-sm border border-line px-3 py-1.5 text-xs font-semibold text-muted opacity-50">
+        {children}
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={href}
+      className="inline-flex min-h-9 items-center rounded-sm border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-ink hover:border-[#9db2a4]"
+    >
+      {children}
+    </Link>
   );
 }
 

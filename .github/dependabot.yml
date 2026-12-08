@@ -7,6 +7,15 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # eslint-config-next 15.5.x cannot load typescript-eslint on TypeScript 7,
+      # and eslint 10 breaks the same config. Upgrade these three together.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-config-next"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: pip
     directory: /services/geo

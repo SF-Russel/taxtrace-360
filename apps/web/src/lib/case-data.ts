@@ -75,7 +75,17 @@ export type CaseEvent = {
   created_at: Date;
 };
 
-export async function listCases(status?: string): Promise<CaseListItem[]> {
+export const DEFAULT_CASE_PAGE_SIZE = 25;
+
+export type CasePage = {
+  items: CaseListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+};
+
+export async function listCases(status?: string, limit?: number): Promise<CaseListItem[]> {
   return sql<CaseListItem[]>`
     SELECT c.id, c.status, c.estimated_gap,
            c.measured_floor_area AS measured_area,
@@ -87,7 +97,37 @@ export async function listCases(status?: string): Promise<CaseListItem[]> {
     LEFT JOIN barangays br ON br.id = d.barangay_id
     WHERE (${status ?? null}::text IS NULL OR c.status = ${status ?? null})
     ORDER BY c.estimated_gap DESC, c.id DESC
+    ${limit === undefined ? sql`` : sql`LIMIT ${limit}`}
   `;
+}
+
+export async function getCasePage(
+  status: string | undefined,
+  requestedPage: number,
+  pageSize = DEFAULT_CASE_PAGE_SIZE,
+): Promise<CasePage> {
+  const countRows = await sql<{ total: number }[]>`
+    SELECT count(*)::int AS total
+    FROM cases c
+    WHERE (${status ?? null}::text IS NULL OR c.status = ${status ?? null})
+  `;
+  const total = countRows[0]?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(1, Math.trunc(requestedPage)), pageCount);
+  const items = await sql<CaseListItem[]>`
+    SELECT c.id, c.status, c.estimated_gap,
+           c.measured_floor_area AS measured_area,
+           c.declared_floor_area AS declared_area,
+           c.created_at, b.name AS business_name, b.category, br.name AS barangay
+    FROM cases c
+    JOIN detections d ON d.id = c.detection_id
+    LEFT JOIN businesses b ON b.id = c.business_id
+    LEFT JOIN barangays br ON br.id = d.barangay_id
+    WHERE (${status ?? null}::text IS NULL OR c.status = ${status ?? null})
+    ORDER BY c.estimated_gap DESC, c.id DESC
+    LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+  `;
+  return { items, total, page, pageSize, pageCount };
 }
 
 export async function getCaseDetail(id: number): Promise<CaseDetail | null> {

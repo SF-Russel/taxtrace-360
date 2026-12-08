@@ -15,7 +15,7 @@ const BARANGAY_NAMES = [
   "Alasas", "Baliti", "Bulaon", "Calulut", "Del Carmen", "Dela Paz Norte",
   "Dela Paz Sur", "Del Pilar", "Del Rosario", "Dolores", "Juliana", "Lara",
   "Lourdes", "Magliman", "Maimpis", "Malino", "Malpitic", "Pandaras", "Panipuan",
-  "Pulung Bulo", "Quebiawan", "Saguin", "San Agustin", "San Felipe", "San Isidro",
+  "Pulung Bulo", "Quebiauan", "Saguin", "San Agustin", "San Felipe", "San Isidro",
   "San Jose", "San Juan", "San Nicolas", "San Pedro Cutud", "Santa Lucia",
   "Santa Teresita", "Santo Niño", "Santo Rosario", "Sindalan", "Telabastagan",
 ];
@@ -29,6 +29,8 @@ const BARANGAY_ALIASES = {
   "sto. rosario": "Santo Rosario",
   "san pedro": "San Pedro Cutud",
   "pulung bulu": "Pulung Bulo",
+  // The masterlist spells this barangay "Quebiawan"; PSA/NAMRIA uses "Quebiauan".
+  quebiawan: "Quebiauan",
 };
 
 const SOUTH = 14.98;
@@ -124,28 +126,88 @@ function squareAround(lat, lng, areaSqm) {
   return polygonGeoJson(ring);
 }
 
+// Random point inside a barangay polygon. Used instead of a grid cell so the
+// seeded permits and detections fall inside the real (indicative) boundaries.
+async function pointInBarangay(name, seed) {
+  const [row] = await sql`
+    WITH pts AS (
+      SELECT (ST_Dump(ST_GeneratePoints(geom, 6, ${seed}))).geom AS p
+      FROM barangays
+      WHERE name = ${name}
+    )
+    SELECT ST_X(p) AS lng, ST_Y(p) AS lat FROM pts LIMIT 1
+  `;
+  if (!row) {
+    throw new Error(`Could not generate a point inside ${name}; is the boundary loaded?`);
+  }
+  return { lat: Number(row.lat), lng: Number(row.lng) };
+}
+
 async function main() {
   console.log("Resetting demo data (users are kept)...");
   await sql`TRUNCATE case_events, cases, detections, businesses, imports, barangays, zones, tax_brackets, tax_schedules, geocode_cache RESTART IDENTITY CASCADE`;
 
-  console.log("Loading 35 synthetic barangay polygons...");
-  for (let i = 0; i < BARANGAY_NAMES.length; i += 1) {
-    const b = cellBounds(i);
-    const name = BARANGAY_NAMES[i];
-    const code = `SF-${String(i + 1).padStart(3, "0")}`;
-    const ring = [
-      [b.west, b.south],
-      [b.east, b.south],
-      [b.east, b.north],
-      [b.west, b.north],
-    ];
-    await sql`
-      INSERT INTO barangays (code, name, geom)
-      VALUES (${code}, ${name}, ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(${polygonGeoJson(ring)}), 4326)))
-    `;
+  const boundaryPath = new URL(
+    "../../../config/barangays-csfp-0305416.geojson",
+    import.meta.url,
+  );
+  let boundarySource = "synthetic-grid";
+  if (existsSync(boundaryPath)) {
+    console.log("Loading 35 PSA/NAMRIA barangay polygons for San Fernando (0305416)...");
+    const collection = JSON.parse(readFileSync(boundaryPath, "utf8"));
+    for (const feature of collection.features) {
+      const { code, name } = feature.properties;
+      await sql`
+        INSERT INTO barangays (code, name, geom)
+        VALUES (
+          ${code}, ${name},
+          ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(feature.geometry)}), 4326))
+        )
+      `;
+    }
+    boundarySource = "psa-namria-2023-11-06";
+  } else {
+    console.warn("Boundary file missing; falling back to the synthetic 35-cell grid.");
+    for (let i = 0; i < BARANGAY_NAMES.length; i += 1) {
+      const b = cellBounds(i);
+      const name = BARANGAY_NAMES[i];
+      const code = `SF-${String(i + 1).padStart(3, "0")}`;
+      const ring = [
+        [b.west, b.south],
+        [b.east, b.south],
+        [b.east, b.north],
+        [b.west, b.north],
+      ];
+      await sql`
+        INSERT INTO barangays (code, name, geom)
+        VALUES (${code}, ${name}, ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(${polygonGeoJson(ring)}), 4326)))
+      `;
+    }
   }
 
-  console.log("Loading synthetic zoning overlay...");
+  // San Fernando is 6,774 ha (67.74 sq km). A sum far from that means the
+  // wrong polygons were loaded, so fail loudly instead of seeding bad geography.
+  const [extent] = await sql`
+    SELECT
+      count(*)::int AS polygons,
+      round((ST_Area(ST_Union(geom)::geography) / 1000000)::numeric, 2) AS sq_km,
+      count(*) FILTER (WHERE ST_Area(geom::geography) = 0)::int AS empty_polygons
+    FROM barangays
+  `;
+  if (extent.polygons !== 35) {
+    throw new Error(`Expected 35 barangays, loaded ${extent.polygons}`);
+  }
+  if (extent.empty_polygons > 0) {
+    throw new Error(`${extent.empty_polygons} barangay polygons have zero area`);
+  }
+  if (boundarySource !== "synthetic-grid" && (extent.sq_km < 55 || extent.sq_km > 80)) {
+    throw new Error(
+      `Barangay union is ${extent.sq_km} sq km; San Fernando is about 67.7. Check the boundary file.`,
+    );
+  }
+  console.log(`  ${extent.polygons} polygons, ${extent.sq_km} sq km total (${boundarySource})`);
+
+  console.log("Loading illustrative zoning overlay (not used in any assessment)...");
   const zones = [
     { name: "Poblacion commercial core", kind: "commercial", west: 120.655, south: 15.015, east: 120.685, north: 15.045 },
     { name: "Sindalan business corridor", kind: "business", west: 120.66, south: 15.06, east: 120.7, north: 15.09 },
@@ -197,10 +259,8 @@ async function main() {
   const businesses = [];
   for (let i = 0; i < 100; i += 1) {
     const barangayIndex = i % BARANGAY_NAMES.length;
-    const b = cellBounds(barangayIndex);
     const category = weightedCategory();
-    const lat = randomFloat(b.south + 0.003, b.north - 0.003);
-    const lng = randomFloat(b.west + 0.003, b.east - 0.003);
+    const { lat, lng } = await pointInBarangay(BARANGAY_NAMES[barangayIndex], i + 1);
     const declaredArea = money(randomFloat(category.area[0], category.area[1]));
     const grossSales = money(declaredArea * category.perSqm * randomFloat(0.75, 1.35));
     const permitNo = `SF-2026-${String(i + 1).padStart(4, "0")}`;
@@ -300,9 +360,8 @@ async function main() {
     let lat = 0;
     let lng = 0;
     for (let attempt = 0; attempt < 40; attempt += 1) {
-      const b = cellBounds(randomInt(0, 34));
-      lat = randomFloat(b.south + 0.004, b.north - 0.004);
-      lng = randomFloat(b.west + 0.004, b.east - 0.004);
+      const name = BARANGAY_NAMES[randomInt(0, BARANGAY_NAMES.length - 1)];
+      ({ lat, lng } = await pointInBarangay(name, 1000 + i * 40 + attempt));
       const [{ count }] = await sql`
         SELECT count(*)::int AS count FROM businesses
         WHERE geom IS NOT NULL
@@ -417,8 +476,12 @@ async function main() {
   console.log(`  cases:       ${cases.length}`);
   console.log(`  evaluated:   ${evaluated}/${flagged.length}`);
   console.log("");
-  console.log("Tax rates follow Ordinance 2017-033. Boundaries are still synthetic;");
-  console.log("replace them with the CPDCO boundary file before any real assessment.");
+  console.log("Tax rates follow Ordinance 2017-033.");
+  if (boundarySource === "synthetic-grid") {
+    console.log("WARNING: boundaries are the synthetic grid. Restore config/barangays-csfp-0305416.geojson.");
+  } else {
+    console.log("Boundaries are indicative PSA/NAMRIA 2023 polygons, not the CPDCO certified file.");
+  }
 }
 
 function normalizeBarangay(raw) {

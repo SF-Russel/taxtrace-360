@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { computeIncentives, type IncentiveResult } from "@/lib/incentives";
+import {
+  computeIncentives,
+  incentiveRulesAvailable,
+  INCENTIVE_SOURCE,
+  type IncentiveResult,
+} from "@/lib/incentives";
 import { peso } from "@/lib/format";
 
 export function IncentiveCalculator() {
@@ -9,6 +14,15 @@ export function IncentiveCalculator() {
   const [greenBuilding, setGreenBuilding] = useState(false);
   const [localHires, setLocalHires] = useState("0");
   const [result, setResult] = useState<IncentiveResult | null>(null);
+
+  if (!incentiveRulesAvailable) {
+    return (
+      <p className="rounded-sm border border-dashed border-line px-4 py-3 text-sm leading-6 text-muted">
+        The calculator is disabled until the city supplies the incentive rules in Ordinance
+        2017-033. No rate is guessed and no credit is computed. Source pending: {INCENTIVE_SOURCE}.
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -95,8 +109,7 @@ export function IncentiveCalculator() {
       ) : null}
 
       <p className="rounded-sm border border-dashed border-line px-4 py-3 text-xs leading-5 text-muted">
-        This calculator never creates a case. Rates are provisional until the city supplies the
-        incentive rules in Ordinance 2017-033.
+        This calculator never creates a case.
       </p>
     </div>
   );

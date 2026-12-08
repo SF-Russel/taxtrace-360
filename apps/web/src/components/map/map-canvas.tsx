@@ -387,9 +387,12 @@ export function MapLegend({ cases }: { cases: MapCase[] }) {
       ))}
       <li className="flex items-center gap-2">
         <span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#b7791f] bg-[#d9a441]/20" />
-        Zoning overlay
+        Zoning (illustrative)
       </li>
-      <li>Boundaries are synthetic; tax rates follow Ordinance 2017-033.</li>
+      <li>
+        Barangay boundaries are indicative PSA/NAMRIA 2023 polygons; tax rates follow Ordinance
+        2017-033.
+      </li>
     </ul>
   );
 }
